@@ -95,7 +95,74 @@ body:has(#settingsModal.show) .composerWrap{
 <script>
 const $=id=>document.getElementById(id),input=$('input'),messages=$('messages'),welcome=$('welcome'),attach=$('attach');
 function add(text,cls){let d=document.createElement('div');d.className='msg '+cls;d.textContent=text;messages.appendChild(d);$('chat').scrollTop=$('chat').scrollHeight}
-function send(){let t=input.value.trim();if(!t)return;welcome.hidden=true;add(t,'user');input.value='';input.style.height='auto';add('Design preview only. Your existing AI API will be connected after the current chat code is reviewed.','info')}
+
+let conversationId = null;
+let isSending = false;
+
+async function send() {
+  let t = input.value.trim();
+  if (!t || isSending) return;
+
+  isSending = true;
+  welcome.hidden = true;
+  add(t, 'user');
+
+  input.value = '';
+  input.style.height = 'auto';
+
+  const loading = document.createElement('div');
+  loading.className = 'msg info';
+  loading.textContent = 'ZIWAN YATTRA AI is thinking...';
+  messages.appendChild(loading);
+
+  $('chat').scrollTop = $('chat').scrollHeight;
+  $('send').disabled = true;
+
+  try {
+    const response = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        message: t,
+        conversationId: conversationId
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || data.error || 'AI request failed');
+    }
+
+    conversationId =
+      data.conversationId ||
+      data.conversation_id ||
+      conversationId;
+
+    const reply =
+      data.reply ||
+      data.response ||
+      data.answer ||
+      data.message;
+
+    if (!reply || typeof reply !== 'string') {
+      throw new Error('AI response format is invalid');
+    }
+
+    loading.textContent = reply;
+
+  } catch (error) {
+    loading.textContent = 'AI Error: ' + error.message;
+  } finally {
+    isSending = false;
+    $('send').disabled = false;
+    $('chat').scrollTop = $('chat').scrollHeight;
+    input.focus();
+  }
+}
+  
 $('send').onclick=send;input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};input.oninput=()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,110)+'px'};
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{input.value=b.dataset.prompt;input.focus()});
 $('plus').onclick=e=>{e.stopPropagation();attach.classList.toggle('open')};document.onclick=e=>{if(!attach.contains(e.target)&&e.target!==$('plus'))attach.classList.remove('open')};
