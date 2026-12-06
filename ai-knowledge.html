@@ -218,10 +218,9 @@ const AI_API_URL = 'https://ziwan-yattra-backend.onrender.com/api/ai/chat';
 
 // Add the Supabase Project URL and Publishable (anon) key here.
 // Never put the Supabase secret/service_role key in this HTML file.
-const SUPABASE_URL = 'PASTE_SUPABASE_PROJECT_URL_HERE';
-const SUPABASE_ANON_KEY = 'PASTE_SUPABASE_PUBLISHABLE_KEY_HERE';
+const SUPABASE_URL = 'https://gmjpryiiqpdncqabbcqk.supabase.co';
 const supabaseReady = !!(window.supabase && SUPABASE_URL.startsWith('https://') &&
-  SUPABASE_ANON_KEY !== 'PASTE_SUPABASE_PUBLISHABLE_KEY_HERE');
+  SUPABASE_ANON_KEY !== 'sb_publishable_zvDSgZE3oU-jlDSC-Z-jEw_7kgQw9Tx');
 const supabaseClient = supabaseReady
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
