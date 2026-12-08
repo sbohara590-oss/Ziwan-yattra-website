@@ -3,13 +3,26 @@
  * Server-side REST adapter. Never expose GEMINI_API_KEY to the browser.
  *
  * Accepts the provider-neutral input produced by backend/service-ai.js:
- * message, language, history, systemInstruction, context and knowledge.
+ * message, language, history, attachments, systemInstruction, context and knowledge.
  */
 
 // Keep the existing default unchanged. Override with GEMINI_MODEL when needed.
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_HISTORY_ITEMS = 12;
 const MAX_HISTORY_MESSAGE_LENGTH = 4000;
+const MAX_ATTACHMENTS = 5;
+// Gemini inline-data requests have a finite request-size ceiling. Keep raw
+// attachment bytes below 14 MiB so base64 + JSON remain comfortably bounded.
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_TOTAL_ATTACHMENT_BYTES = 14 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_TYPES = new Set([
+  "image/jpeg", "image/png", "image/webp", "image/gif",
+  "application/pdf",
+  "text/plain", "text/markdown", "text/csv",
+  "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3",
+  "audio/aiff", "audio/aac", "audio/ogg", "audio/flac",
+  "audio/webm", "audio/mp4"
+]);
 
 function cleanString(value, maxLength = 4000) {
   return typeof value === "string"
@@ -48,6 +61,80 @@ function normalizeHistory(history) {
       return null;
     })
     .filter(Boolean);
+}
+
+function normalizeAttachments(attachments) {
+  if (attachments == null) return [];
+  if (!Array.isArray(attachments)) {
+    const error = new Error("Attachments must be an array.");
+    error.status = 400;
+    error.publicMessage = "File attachment ka format sahi nahi hai.";
+    throw error;
+  }
+  if (attachments.length > MAX_ATTACHMENTS) {
+    const error = new Error(`A maximum of ${MAX_ATTACHMENTS} attachments is allowed.`);
+    error.status = 413;
+    error.publicMessage = "Ek message mein maximum 5 files attach kar sakte hain.";
+    throw error;
+  }
+
+  let totalBytes = 0;
+  return attachments.map((item, index) => {
+    if (!item || typeof item !== "object") {
+      const error = new Error(`Invalid attachment at index ${index}.`);
+      error.status = 400;
+      error.publicMessage = "Ek attachment valid nahi hai. Use dobara select karein.";
+      throw error;
+    }
+
+    const mimeType = cleanString(item.mimeType || item.mime_type || item.type, 100)
+      .split(";")[0].toLowerCase();
+    if (!ALLOWED_ATTACHMENT_TYPES.has(mimeType)) {
+      const error = new Error(`Unsupported attachment type: ${mimeType || "unknown"}.`);
+      error.status = 415;
+      error.publicMessage = "Ye file type supported nahi hai. Photo, PDF, text ya supported audio file bhejein.";
+      throw error;
+    }
+
+    let data = item.data || item.base64 || "";
+    if (typeof data !== "string") data = "";
+    data = data.replace(/^data:[^,]*;base64,/i, "").replace(/\\s+/g, "");
+    if (!data || !/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length % 4 !== 0) {
+      const error = new Error(`Invalid base64 data for attachment ${index}.`);
+      error.status = 400;
+      error.publicMessage = "File upload adhura ya invalid hai. Dobara upload karein.";
+      throw error;
+    }
+
+    const bytes = Buffer.from(data, "base64");
+    if (!bytes.length || bytes.toString("base64") !== data) {
+      const error = new Error(`Invalid base64 payload for attachment ${index}.`);
+      error.status = 400;
+      error.publicMessage = "File data read nahi ho paaya. Dobara select karein.";
+      throw error;
+    }
+    if (bytes.length > MAX_ATTACHMENT_BYTES) {
+      const error = new Error(`Attachment ${index} exceeds 10 MiB.`);
+      error.status = 413;
+      error.publicMessage = "Har photo, PDF ya audio file ka maximum size 10 MB rakhein.";
+      throw error;
+    }
+
+    totalBytes += bytes.length;
+    if (totalBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+      const error = new Error("Combined attachments exceed 14 MiB.");
+      error.status = 413;
+      error.publicMessage = "Ek message mein sabhi files ka total size 14 MB se kam rakhein.";
+      throw error;
+    }
+
+    return {
+      inlineData: {
+        mimeType,
+        data
+      }
+    };
+  });
 }
 
 function buildContextText(input) {
@@ -103,11 +190,13 @@ export function createGeminiAdapter(options = {}) {
       if (!apiKey) return null;
 
       const message = cleanString(input.message, 4000);
-      if (!message) return null;
+      const attachmentParts = normalizeAttachments(input.attachments);
+      if (!message && attachmentParts.length === 0) return null;
 
       const language = cleanString(input.language || "auto", 30);
       const history = normalizeHistory(input.history);
       const contextBlock = buildContextText(input);
+      const promptText = message || "Please understand the attached file(s) and respond helpfully.";
 
       // Gemini accepts only "user" and "model" roles in contents.
       // The current message is always appended last; browser-supplied system
@@ -116,7 +205,10 @@ export function createGeminiAdapter(options = {}) {
         ...history,
         {
           role: "user",
-          parts: [{ text: `${message}${contextBlock}` }]
+          parts: [
+            { text: `${promptText}${contextBlock}` },
+            ...attachmentParts
+          ]
         }
       ];
 
@@ -184,3 +276,4 @@ export function createGeminiAdapter(options = {}) {
 }
 
 export default createGeminiAdapter;
+                                                   
