@@ -182,9 +182,86 @@ export function createGeminiAdapter(options = {}) {
     4096
   );
 
+  const ttsModel = String(options.ttsModel || process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts").trim();
+
   return Object.freeze({
     enabled: Boolean(apiKey),
     model,
+    ttsModel,
+
+    async synthesizeSpeech(input = {}) {
+      if (!apiKey) {
+        const error = new Error("Gemini API key is not configured.");
+        error.status = 503;
+        error.publicMessage = "Natural voice abhi configure nahi hai. Backend par GEMINI_API_KEY check karein.";
+        throw error;
+      }
+
+      const text = cleanString(input.text, 4000);
+      if (!text) {
+        const error = new Error("Speech text is empty.");
+        error.status = 400;
+        error.publicMessage = "Padhne ke liye AI response nahi mila.";
+        throw error;
+      }
+
+      const voice = cleanString(input.voice || process.env.GEMINI_TTS_VOICE || "Kore", 80);
+      const requestedLanguage = cleanString(input.languageCode || "", 20).toLowerCase();
+      const languageMap = { hi: "hi-IN", "hi-in": "hi-IN", ne: "ne-NP", "ne-np": "ne-NP", en: "en-IN", "en-in": "en-IN", kn: "kn-IN", ta: "ta-IN", te: "te-IN", ml: "ml-IN", bn: "bn-IN" };
+      const languageCode = languageMap[requestedLanguage] || "";
+      const style = cleanString(input.style || "Warm, natural, friendly conversational Indian voice. Clear pronunciation, relaxed pace, expressive but not exaggerated. Speak the provided text exactly; do not add or omit words.", 500);
+      const parts = [{ text, speechMetadata: { style } }];
+      const speechConfig = { voiceConfig: { voice } };
+      if (languageCode && languageCode !== "auto") speechConfig.languageCode = languageCode;
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), Math.min(timeoutMs, 60000));
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent`;
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig
+            }
+          }),
+          signal: controller.signal
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = safeProviderMessage(data);
+          const error = new Error(`Gemini TTS request failed (${response.status}): ${detail}`);
+          error.status = response.status;
+          error.publicMessage = response.status === 429
+            ? "Natural voice ka usage limit abhi poora hai. Thodi der baad try karein."
+            : response.status === 404
+              ? "Gemini TTS model available nahi hai. GEMINI_TTS_MODEL setting check karein."
+              : "Natural voice generate nahi ho paayi. Thodi der baad dobara try karein.";
+          throw error;
+        }
+        const audioPart = data?.candidates?.[0]?.content?.parts?.find(part => part?.inlineData?.data || part?.inline_data?.data);
+        const audioData = audioPart?.inlineData?.data || audioPart?.inline_data?.data;
+        const mimeType = audioPart?.inlineData?.mimeType || audioPart?.inline_data?.mime_type || "audio/wav";
+        if (!audioData) {
+          const error = new Error("Gemini TTS returned no audio data.");
+          error.publicMessage = "Natural voice audio nahi mila. Dobara try karein.";
+          throw error;
+        }
+        return { audio: audioData, mimeType, model: ttsModel, voice };
+      } catch (error) {
+        if (error?.name === "AbortError") {
+          const timeoutError = new Error("Gemini TTS timed out.");
+          timeoutError.publicMessage = "Voice banane mein zyada samay lag raha hai. Dobara try karein.";
+          throw timeoutError;
+        }
+        throw error;
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
 
     async generate(input = {}) {
       if (!apiKey) return null;
@@ -276,4 +353,4 @@ export function createGeminiAdapter(options = {}) {
 }
 
 export default createGeminiAdapter;
-                                                   
+                                            
