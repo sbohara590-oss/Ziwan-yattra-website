@@ -280,13 +280,19 @@ function updateArticleSeo(post){
       if(!slug&&!id){target.innerHTML='<div class="state">This article could not be found.</div>';return;}
 
       try{
-        const response=await fetch(`${API_BASE}/api/daily-posts`,{headers:{Accept:"application/json"}});
-        const result=await response.json();
-        const posts=Array.isArray(result.posts)?result.posts:Array.isArray(result)?result:[];
-        const post=posts.find(item=>String(item.status||"published").toLowerCase()==="published"&&(slug?String(item.slug||"")===slug:String(item.id)===id));
+        
+const endpoint = slug
+  ? `${API_BASE}/api/daily-posts/by-slug/${encodeURIComponent(slug)}`
+  : `${API_BASE}/api/daily-posts/by-id/${encodeURIComponent(id)}`;
 
-        if(!response.ok||!post){target.innerHTML='<div class="state">This article is unavailable or has not been published.</div>';return;}
+const result = await apiJson(endpoint);
+const post = result.post;
 
+if (!post) {
+  target.innerHTML = '<div class="state">This article is unavailable or has not been published.</div>';
+  return;
+}
+        
         updateArticleSeo(post);
 
         const image=post.image_url?`<img class="hero" src="${escapeHtml(post.image_url)}" alt="${escapeHtml(post.title||"Article image")}" loading="eager" fetchpriority="high">`:"";
