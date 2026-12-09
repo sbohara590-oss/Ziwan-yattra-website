@@ -941,6 +941,91 @@ app.get("/api/daily-posts", async (req, res) => {
   }
 });
 
+// ===== SINGLE ARTICLE GET API =====
+
+// Fetch one published article by slug
+app.get("/api/daily-posts/by-slug/:slug", async (req, res) => {
+  try {
+    const slug = String(req.params.slug || "").trim();
+
+    if (!slug || slug.length > 250) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid article slug."
+      });
+    }
+
+    const { data: post, error } = await supabase
+      .from("daily_posts")
+      .select("*")
+      .eq("slug", slug)
+      .eq("status", "published")
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (!post) {
+      return res.status(404).json({
+        success: false,
+        error: "Article not found."
+      });
+    }
+
+    return res.json({
+      success: true,
+      post
+    });
+  } catch (error) {
+    console.error("Single article fetch error:", error.message);
+    return res.status(500).json({
+      success: false,
+      error: "Could not load article."
+    });
+  }
+});
+
+// Fetch one published article by ID
+app.get("/api/daily-posts/by-id/:id", async (req, res) => {
+  try {
+    const postId = Number(req.params.id);
+
+    if (!Number.isSafeInteger(postId) || postId <= 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid article ID."
+      });
+    }
+
+    const { data: post, error } = await supabase
+      .from("daily_posts")
+      .select("*")
+      .eq("id", postId)
+      .eq("status", "published")
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (!post) {
+      return res.status(404).json({
+        success: false,
+        error: "Article not found."
+      });
+    }
+
+    return res.json({
+      success: true,
+      post
+    });
+  } catch (error) {
+    console.error("Single article fetch by ID error:", error.message);
+    return res.status(500).json({
+      success: false,
+      error: "Could not load article."
+    });
+  }
+});
+
+
 // ===== ZIWAN YATTRA DYNAMIC NEWS SITEMAP =====
 app.get("/sitemap.xml", async (req, res) => {
   try {
