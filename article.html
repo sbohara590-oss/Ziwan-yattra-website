@@ -292,7 +292,15 @@ if (!post) {
         
         updateArticleSeo(post);
 
-        const image=post.image_url?`<img class="hero" src="${escapeHtml(post.image_url)}" alt="${escapeHtml(post.title||"Article image")}" loading="eager" fetchpriority="high">`:"";
+const image = post.image_url
+  ? `<img class="hero"
+      src="${escapeHtml(post.image_url)}"
+      alt="${escapeHtml(post.title || "Article image")}"
+      loading="eager"
+      fetchpriority="high"
+      decoding="async">`
+  : "";
+        
         const date=formatDate(post.published_at||post.created_at),summary=post.description||"";
 
         target.innerHTML=`
