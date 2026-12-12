@@ -2,14 +2,8 @@
 
 /**
  * ZIWAN YATTRA - Evidence & Answer Verification Helper
- * Standalone, dependency-free utility. It does NOT browse the web or prove facts.
- * It checks whether an answer has usable source metadata and flags freshness gaps.
- *
- * Usage:
- * const { verifyEvidence } = require('./verification');
- * const report = verifyEvidence({ answer, sources, now: new Date() });
+ * Metadata checks only. Does not browse the web or prove facts.
  */
-
 const DEFAULTS = Object.freeze({
   maxSources: 8,
   maxAnswerLength: 20000,
@@ -42,10 +36,13 @@ function parseDate(value) {
 function verifyEvidence(input = {}, options = {}) {
   const config = { ...DEFAULTS, ...options };
   const answer = cleanText(input.answer, config.maxAnswerLength);
-  const sources = Array.isArray(input.sources) ? input.sources.slice(0, config.maxSources) : [];
+  const rawSources = Array.isArray(input.sources) ? input.sources : [];
+  const sourceLimitApplied = rawSources.length > config.maxSources;
+  const sources = rawSources.slice(0, config.maxSources);
   const now = parseDate(input.now) || new Date();
   const asksCurrent = input.asksCurrent === true;
   const issues = [];
+
   const checkedSources = sources.map((item, index) => {
     const source = item && typeof item === 'object' ? item : {};
     const url = cleanText(source.url, 2048);
@@ -56,11 +53,13 @@ function verifyEvidence(input = {}, options = {}) {
     const futureDated = ageDays !== null && ageDays < -1;
     const stale = ageDays !== null && ageDays > config.currentInfoMaxAgeDays;
     const sourceIssues = [];
+
     if (!hasTitle) sourceIssues.push('missing_title');
     if (!hasUrl) sourceIssues.push('missing_or_invalid_https_url');
     if (!date) sourceIssues.push('missing_publication_or_update_date');
     if (futureDated) sourceIssues.push('future_dated_source');
     if (asksCurrent && stale) sourceIssues.push('possibly_outdated_for_current_information');
+
     return {
       index,
       title: cleanText(source.title, 180),
@@ -73,17 +72,25 @@ function verifyEvidence(input = {}, options = {}) {
   });
 
   if (!answer) issues.push('empty_answer');
-  if (!sources.length) issues.push('no_sources_provided');
-  if (sources.length > config.maxSources) issues.push('source_limit_applied');
-  if (checkedSources.some(s => s.issues.includes('missing_or_invalid_https_url'))) issues.push('one_or_more_sources_have_invalid_urls');
-  if (asksCurrent && checkedSources.some(s => s.issues.includes('missing_publication_or_update_date'))) issues.push('current_answer_has_sources_without_dates');
-  if (asksCurrent && checkedSources.some(s => s.issues.includes('possibly_outdated_for_current_information'))) issues.push('current_answer_may_use_outdated_sources');
+  if (!rawSources.length) issues.push('no_sources_provided');
+  if (sourceLimitApplied) issues.push('source_limit_applied');
+  if (checkedSources.some(s => s.issues.includes('missing_or_invalid_https_url'))) {
+    issues.push('one_or_more_sources_have_invalid_urls');
+  }
+  if (asksCurrent && checkedSources.some(s => s.issues.includes('missing_publication_or_update_date'))) {
+    issues.push('current_answer_has_sources_without_dates');
+  }
+  if (asksCurrent && checkedSources.some(s => s.issues.includes('possibly_outdated_for_current_information'))) {
+    issues.push('current_answer_may_use_outdated_sources');
+  }
 
   const usableCount = checkedSources.filter(s => s.usable).length;
   const datedCount = checkedSources.filter(s => s.date && !s.issues.includes('future_dated_source')).length;
   let status = 'needs_review';
   if (!answer || usableCount === 0) status = 'insufficient_evidence';
-  else if (issues.length === 0 && checkedSources.every(s => !s.issues.length)) status = 'evidence_metadata_complete';
+  else if (issues.length === 0 && checkedSources.every(s => !s.issues.length)) {
+    status = 'evidence_metadata_complete';
+  }
 
   return {
     status,
