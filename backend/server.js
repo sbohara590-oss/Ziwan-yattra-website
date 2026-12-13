@@ -1124,7 +1124,7 @@ app.get("/share/:slug", async (req, res) => {
   try {
     const { data: post, error } = await adminSupabase
       .from("daily_posts")
-      .select("title, slug, description, content, image_url, status, seo_title, meta_description, focus_keywords")
+      .select("title, slug, description, content, image_url, status, seo_title, meta_description, focus_keywords, published_at, created_at")
       .eq("slug", slug)
       .eq("status", "published")
       .maybeSingle();
@@ -1145,7 +1145,13 @@ app.get("/share/:slug", async (req, res) => {
     const description = String(
       post.meta_description || post.description || post.content || "Read the latest news on ZIWAN YATTRA."
     ).replace(/\s+/g, " ").trim().slice(0, 300);
+const author = "ZIWAN YATTRA News Desk";
 
+const publishedDate = post.published_at || post.created_at || "";
+
+const dateOnly = publishedDate
+  ? new Date(publishedDate).toISOString().slice(0, 10)
+  : "";
     const articleUrl =
       "https://ziwanyattra.com/article.html?slug=" +
       encodeURIComponent(post.slug);
@@ -1175,7 +1181,11 @@ app.get("/share/:slug", async (req, res) => {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} | ZIWAN YATTRA</title>
-<meta name="description" content="${esc(description)}">
+<meta name="author" content="${esc(author)}">
+<meta name="date" content="${esc(dateOnly)}">
+<meta property="article:author" content="${esc(author)}">
+<meta property="article:published_time" content="${esc(publishedDate)}">
+<meta property="og:locale" content="en_IN">
 <meta name="keywords" content="${esc(post.focus_keywords || "")}">
 <meta property="og:site_name" content="ZIWAN YATTRA">
 <meta property="og:type" content="article">
