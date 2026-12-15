@@ -1,7 +1,6 @@
-
 /* =========================================
    ZIWAN YATTRA - OFFLINE SERVICE WORKER
-   Version 3
+   Version 4
 
    OFFLINE:
    Home, static pages, tools, saved images,
@@ -16,8 +15,8 @@
 "use strict";
 
 const CACHE_PREFIX = "zy-offline-";
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
-const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-v4`;
 
 const PRECACHE_FILES = [
   "/",
