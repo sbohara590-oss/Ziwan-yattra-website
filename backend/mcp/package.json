@@ -1,1 +1,20 @@
 
+{
+  "name": "ziwan-yattra-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node mcp-server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/express": "2.5.0",
+    "express": "^5.1.0",
+    "zod": "^4.0.0"
+  }
+}
+
