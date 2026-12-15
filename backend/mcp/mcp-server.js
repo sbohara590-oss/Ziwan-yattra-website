@@ -16,7 +16,7 @@ function createZiwanServer() {
     {
       title: "ZIWAN YATTRA Information",
       description:
-        "Get information about the ZIWAN YATTRA website and its services."
+        "Get information about the official ZIWAN YATTRA website, news and services."
     },
     async () => ({
       content: [
@@ -24,15 +24,19 @@ function createZiwanServer() {
           type: "text",
           text: [
             "Welcome to ZIWAN YATTRA.",
-            "Website: https://ziwanyattra.com",
-            "Services include:",
-            "Latest News",
-            "Daily Updates",
-            "News Articles",
-            "Daily Tools",
-            "Creator Services",
-            "Government Services",
-            "This is the official ZIWAN YATTRA website information tool."
+            "Official website: https://ziwanyattra.com",
+            "",
+            "Available services:",
+            "1. Latest News",
+            "2. Daily Updates",
+            "3. News Articles",
+            "4. Daily Tools",
+            "5. Creator Services",
+            "6. Government Services",
+            "7. Education",
+            "8. Gaming",
+            "",
+            "ZIWAN YATTRA is an independent digital information and creator services platform."
           ].join("\n")
         }
       ]
@@ -46,33 +50,34 @@ const mcpHandler = createMcpHandler(createZiwanServer);
 const nodeHandler = toNodeHandler(mcpHandler);
 
 const httpServer = createServer((req, res) => {
-  if (req.url === "/health" && req.method === "GET") {
+  if (req.method === "GET" && req.url === "/health") {
     res.writeHead(200, {
       "Content-Type": "application/json"
     });
+
     res.end(JSON.stringify({
       status: "ok",
-      service: "ZIWAN YATTRA MCP"
+      service: "ZIWAN YATTRA MCP",
+      version: "1.0.0"
     }));
+
     return;
   }
 
   if (req.url?.startsWith("/mcp")) {
-    nodeHandler(req, res).catch((error) => {
-      console.error("MCP request error:", error);
-      if (!res.headersSent) {
-        res.writeHead(500);
-        res.end("MCP server error");
-      }
-    });
+    nodeHandler(req, res);
     return;
   }
 
-  res.writeHead(404);
-  res.end("Not Found");
+  res.writeHead(404, {
+    "Content-Type": "application/json"
+  });
+
+  res.end(JSON.stringify({
+    error: "Not Found"
+  }));
 });
 
 httpServer.listen(PORT, "0.0.0.0", () => {
   console.log(`ZIWAN YATTRA MCP running on port ${PORT}`);
 });
-
