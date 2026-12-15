@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
-    "@modelcontextprotocol/node": "2.5.2",
+    "@modelcontextprotocol/node": "2.1.2",
     "express": "^5.1.0",
     "zod": "^4.2.0"
   }
