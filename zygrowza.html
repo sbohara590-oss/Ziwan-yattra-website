@@ -232,7 +232,7 @@
 const shell=document.querySelector('.shell');
 const GROWZA_SUPABASE_URL='https://gmjpryiiqpdncqabbcqk.supabase.co';
 const GROWZA_SUPABASE_KEY='sb_publishable_zvDSgZE3oU-jlDSC-Z-jEw_7kgQw9Tx';
-const GROWZA_API_BASE='https://ziwan-yatra-backend-oregon.onrender.com/api/growza/auth';
+const GROWZA_API_BASE='https://ziwan-yattra-backend-oregon.onrender.com/api/growza/auth';
 async function growzaApi(path,body,accessToken){
  const response=await fetch(GROWZA_API_BASE+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(accessToken?{Authorization:'Bearer '+accessToken}:{})},...(body?{body:JSON.stringify(body)}:{})});
  const result=await response.json().catch(()=>({success:false,error:'Unexpected server response.'}));
