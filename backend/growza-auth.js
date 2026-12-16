@@ -1,16 +1,23 @@
-
 import express from "express";
 import rateLimit from "express-rate-limit";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const cleanEmail = value =>
   typeof value === "string" ? value.trim().toLowerCase() : "";
-const validEmail = email => EMAIL_RE.test(email) && email.length <= 254;
+
+const validEmail = email =>
+  EMAIL_RE.test(email) && email.length <= 254;
+
 const validPassword = value =>
-  typeof value === "string" && value.length >= 8 && value.length <= 128;
+  typeof value === "string" &&
+  value.length >= 8 &&
+  value.length <= 128;
 
 function publicSession(session) {
-  if (!session?.access_token || !session?.refresh_token) return null;
+  if (!session?.access_token || !session?.refresh_token) {
+    return null;
+  }
 
   return {
     access_token: session.access_token,
@@ -21,9 +28,25 @@ function publicSession(session) {
   };
 }
 
-export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
+function safeAuthError(error) {
+  if (!error) return null;
+
+  return {
+    message: error.message || "Unknown Supabase error",
+    status: error.status || null,
+    code: error.code || null,
+    name: error.name || null
+  };
+}
+
+export function createGrowzaAuthRouter({
+  supabase,
+  adminSupabase
+}) {
   if (!supabase || !adminSupabase) {
-    throw new Error("GROWZA auth requires Supabase user and admin clients.");
+    throw new Error(
+      "GROWZA auth requires Supabase user and admin clients."
+    );
   }
 
   const router = express.Router();
@@ -62,17 +85,23 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
           meta.name ||
           user.email?.split("@")[0] ||
           "Creator",
-        avatar_url: meta.avatar_url || meta.picture || null,
+        avatar_url:
+          meta.avatar_url ||
+          meta.picture ||
+          null,
         updated_at: new Date().toISOString()
-      }, { onConflict: "user_id" });
+      }, {
+        onConflict: "user_id"
+      });
 
     if (error) throw error;
   }
 
-  // SIGNUP: create account and send signup OTP
+  // SIGNUP: create account and request signup OTP
   router.post("/email/start", signupLimiter, async (req, res) => {
     const email = cleanEmail(req.body?.email);
     const password = req.body?.password;
+
     const fullName =
       typeof req.body?.full_name === "string"
         ? req.body.full_name.trim()
@@ -99,6 +128,11 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
       });
     }
 
+    console.info("GROWZA SIGNUP START:", {
+      email,
+      time: new Date().toISOString()
+    });
+
     try {
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -112,15 +146,32 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
         }
       });
 
+      console.info("GROWZA SIGNUP RESULT:", {
+        hasUser: !!data?.user,
+        hasSession: !!data?.session,
+        userConfirmed: !!data?.user?.email_confirmed_at,
+        identitiesCount: data?.user?.identities?.length ?? null,
+        error: safeAuthError(error)
+      });
+
       if (error) {
-        console.error("GROWZA signup error:", error.message);
         return res.status(400).json({
           success: false,
-          error: "Could not create account or send verification code."
+          error: error.message ||
+            "Could not create account or send verification code."
         });
       }
 
-      if (data?.session && data?.user) {
+      if (!data?.user) {
+        console.error("GROWZA SIGNUP: Supabase returned no user.");
+
+        return res.status(502).json({
+          success: false,
+          error: "Account creation returned an unexpected response."
+        });
+      }
+
+      if (data.session) {
         await saveGrowzaProfile(data.user);
 
         return res.json({
@@ -137,11 +188,12 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
       return res.json({
         success: true,
         verified: false,
-        message: "Verification code will arrive by email."
+        message: "Signup accepted. Check your email for the verification code."
       });
 
     } catch (error) {
-      console.error("GROWZA signup failure:", error.message);
+      console.error("GROWZA SIGNUP FAILURE:", safeAuthError(error));
+
       return res.status(503).json({
         success: false,
         error: "Signup is temporarily unavailable."
@@ -149,9 +201,10 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
     }
   });
 
-  // VERIFY 6-DIGIT OTP
+  // VERIFY 6-DIGIT SIGNUP OTP
   router.post("/email/verify", verifyLimiter, async (req, res) => {
     const email = cleanEmail(req.body?.email);
+
     const token =
       typeof req.body?.token === "string"
         ? req.body.token.trim()
@@ -171,12 +224,20 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
         type: "signup"
       });
 
+      console.info("GROWZA VERIFY RESULT:", {
+        success: !error,
+        hasUser: !!data?.user,
+        hasSession: !!data?.session,
+        error: safeAuthError(error)
+      });
+
       const session = publicSession(data?.session);
 
       if (error || !data?.user?.id || !session) {
         return res.status(401).json({
           success: false,
-          error: "Invalid or expired code. Request a new code."
+          error: error?.message ||
+            "Invalid or expired code. Request a new code."
         });
       }
 
@@ -193,7 +254,11 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
       });
 
     } catch (error) {
-      console.error("GROWZA OTP verification error:", error.message);
+      console.error(
+        "GROWZA OTP VERIFICATION FAILURE:",
+        safeAuthError(error)
+      );
+
       return res.status(503).json({
         success: false,
         error: "Verification is temporarily unavailable."
@@ -201,7 +266,7 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
     }
   });
 
-  // RESEND OTP
+  // RESEND SIGNUP OTP
   router.post("/email/resend", signupLimiter, async (req, res) => {
     const email = cleanEmail(req.body?.email);
 
@@ -212,27 +277,42 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
       });
     }
 
+    console.info("GROWZA RESEND START:", {
+      email,
+      time: new Date().toISOString()
+    });
+
     try {
-      const { error } = await supabase.auth.resend({
+      const { data, error } = await supabase.auth.resend({
         type: "signup",
         email
       });
 
+      console.info("GROWZA RESEND RESULT:", {
+        success: !error,
+        hasUser: !!data?.user,
+        error: safeAuthError(error)
+      });
+
       if (error) {
-        console.error("GROWZA resend error:", error.message);
         return res.status(400).json({
           success: false,
-          error: "Could not resend verification code."
+          error: error.message ||
+            "Could not resend verification code."
         });
       }
 
       return res.json({
         success: true,
-        message: "If verification is pending, a new code will arrive shortly."
+        message: "Resend request accepted. Check your email."
       });
 
     } catch (error) {
-      console.error("GROWZA resend failure:", error.message);
+      console.error(
+        "GROWZA RESEND FAILURE:",
+        safeAuthError(error)
+      );
+
       return res.status(503).json({
         success: false,
         error: "Resend is temporarily unavailable."
@@ -264,12 +344,20 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
           password
         });
 
+      console.info("GROWZA LOGIN RESULT:", {
+        success: !error,
+        hasUser: !!data?.user,
+        hasSession: !!data?.session,
+        error: safeAuthError(error)
+      });
+
       const session = publicSession(data?.session);
 
       if (error || !data?.user?.id || !session) {
         return res.status(401).json({
           success: false,
-          error: "Incorrect login details or email not verified."
+          error: error?.message ||
+            "Incorrect login details or email not verified."
         });
       }
 
@@ -285,7 +373,11 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
       });
 
     } catch (error) {
-      console.error("GROWZA login error:", error.message);
+      console.error(
+        "GROWZA LOGIN FAILURE:",
+        safeAuthError(error)
+      );
+
       return res.status(503).json({
         success: false,
         error: "Login is temporarily unavailable."
@@ -318,10 +410,16 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
 
       await saveGrowzaProfile(data.user);
 
-      return res.json({ success: true });
+      return res.json({
+        success: true
+      });
 
     } catch (error) {
-      console.error("GROWZA profile sync error:", error.message);
+      console.error(
+        "GROWZA PROFILE SYNC FAILURE:",
+        safeAuthError(error)
+      );
+
       return res.status(503).json({
         success: false,
         error: "Could not sync profile."
@@ -355,7 +453,9 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
       const { data: profile, error: profileError } =
         await adminSupabase
           .from("growza_profiles")
-          .select("user_id, app_key, display_name, avatar_url, created_at")
+          .select(
+            "user_id, app_key, display_name, avatar_url, created_at"
+          )
           .eq("user_id", data.user.id)
           .eq("app_key", "zy_growza")
           .maybeSingle();
@@ -379,7 +479,11 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
       });
 
     } catch (error) {
-      console.error("GROWZA session error:", error.message);
+      console.error(
+        "GROWZA SESSION FAILURE:",
+        safeAuthError(error)
+      );
+
       return res.status(503).json({
         success: false,
         error: "Could not verify session."
@@ -388,4 +492,4 @@ export function createGrowzaAuthRouter({ supabase, adminSupabase }) {
   });
 
   return router;
-        }
+      }
