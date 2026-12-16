@@ -145,6 +145,7 @@ const allowedOrigins = new Set([
     'https://sbohara590-oss.github.io',
     "https://ziwanyattra.com",
     "https://www.ziwanyattra.com",
+    "https://share.ziwanyattra.com",
     'http://127.0.0.1:5500',
     'http://localhost:5500',
     'http://127.0.0.1:5501',
