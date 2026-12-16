@@ -140,7 +140,6 @@ app.use(express.json({ limit: "20mb" })); // AI attachments: max 14 MiB raw + ba
 // ZY GROWZA auth is isolated under its own API namespace.
 // Existing ZIWAN YATTRA AI authentication and routes remain unchanged.
 const { createGrowzaAuthRouter } = await import("./growza-auth.js");
-app.use("/api/growza/auth", createGrowzaAuthRouter({ supabase, adminSupabase }));
 
 const allowedOrigins = new Set([
     'https://sbohara590-oss.github.io',
@@ -181,6 +180,7 @@ app.use((req, res, next) => {
 
   next();
 });
+app.use("/api/growza/auth", createGrowzaAuthRouter({ supabase, adminSupabase }));
 
 
 app.use("/api", rateLimit({
